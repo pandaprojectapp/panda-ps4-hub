@@ -1,0 +1,26 @@
+# Allowlist: в папке лежат и личные рабочие файлы, их публиковать нельзя.
+/*
+!/.gitignore
+!/README.md
+!/AI_PROMPT.md
+!/LICENSE
+!/app/
+/app/build/
+!/docs/
+/docs/*
+!/docs/images/
+!/docs/CHANGELOG.md
+!/docs/РУКОВОДСТВО.md
+!/docs/HOWTO-dev.md
+!/docs/STATE.md
+!/tools/
+/tools/.ps4ip
+.DS_Store
+._*
+*.o
+*.d
+*.elf
+*.oelf
+*.pkg
+__pycache__/
+*.pyc
