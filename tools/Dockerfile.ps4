@@ -1,0 +1,55 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    OO_PS4_TOOLCHAIN=/opt/openorbis \
+    LLVM_DIR=/usr/lib/llvm-15/bin \
+    MBEDTLS_DIR=/opt/mbedtls-2.28.10 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    make \
+    unzip \
+    tar \
+    xz-utils \
+    clang-15 \
+    lld-15 \
+    llvm-15 \
+    libicu74 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    mkdir -p /tmp/oo /opt/openorbis; \
+    curl -fL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.3/toolchain-llvm-18.2.zip" -o /tmp/oo/oo.zip; \
+    unzip -q /tmp/oo/oo.zip -d /tmp/oo; \
+    rm -f /tmp/oo/oo.zip; \
+    for tz in /tmp/oo/*.tar.gz /tmp/oo/*.tgz; do \
+        [ -f "$tz" ] && tar -xzf "$tz" -C /tmp/oo && rm -f "$tz"; \
+    done; \
+    for tx in /tmp/oo/*.tar.xz; do \
+        [ -f "$tx" ] && tar -xJf "$tx" -C /tmp/oo && rm -f "$tx"; \
+    done; \
+    SDK_DIR="$(find /tmp/oo -name link.x -printf '%h\n' | head -n1)"; \
+    test -n "$SDK_DIR"; \
+    cp -a "$SDK_DIR"/. /opt/openorbis/; \
+    chmod +x /opt/openorbis/bin/linux/*; \
+    rm -rf /tmp/oo
+
+RUN set -eux; \
+    curl -fL "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v2.28.10.tar.gz" -o /tmp/mbed.tar.gz; \
+    tar -xzf /tmp/mbed.tar.gz -C /opt; \
+    rm -f /tmp/mbed.tar.gz; \
+    test -d /opt/mbedtls-2.28.10
+
+RUN set -eux; \
+    curl -fL "https://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2_amd64.deb" -o /tmp/libssl1.1.deb; \
+    dpkg -i /tmp/libssl1.1.deb; \
+    rm -f /tmp/libssl1.1.deb; \
+    ldconfig; \
+    /opt/openorbis/bin/linux/PkgTool.Core sfo_new /tmp/test.sfo; \
+    rm -f /tmp/test.sfo; \
+    ls -la /opt/openorbis/include/SDL2/SDL.h; \
+    ls -la /opt/openorbis/lib/*SDL*
+
+WORKDIR /work/app
