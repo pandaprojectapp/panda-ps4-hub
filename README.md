@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/PS4-GoldHEN-003791?logo=playstation" alt="PS4 GoldHEN">
   <img src="https://img.shields.io/badge/%D1%8F%D0%B7%D1%8B%D0%BA-C11-555555" alt="C11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-green" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/%D1%81%D0%B4%D0%B5%D0%BB%D0%B0%D0%BD%D0%BE%20%D1%81-Claude%20Code-d97757" alt="Сделано с Claude Code">
+  <img src="https://img.shields.io/badge/%D1%81%D0%B4%D0%B5%D0%BB%D0%B0%D0%BD%D0%BE%20%D1%81-%D0%98%D0%98-d97757" alt="Сделано с ИИ">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 
 Приложение запускается прямо на консоли. Выбираете игру, жмёте «Скачать и установить» — дальше оно всё делает само: подбирает файлы под вашу прошивку, качает их встроенным торрент-клиентом, ставит игру, патч и DLC и удаляет скачанное.
 
-> 🤖 **Приложение создано с помощью [Claude Code](https://claude.com/claude-code)** — ИИ-ассистента для программирования от Anthropic. Код, тесты на реальной консоли и эта страница сделаны в диалоге человека и ИИ.
+> 🤖 **Приложение создано с помощью ИИ-ассистента для программирования.** Код, тесты на реальной консоли и эта страница сделаны в диалоге человека и ИИ.
 
 ## Возможности
 
@@ -107,11 +107,11 @@ OO_PS4_TOOLCHAIN=~/ps4-dev/toolchain LLVM_DIR=~/ps4-dev/llvm/bin MBEDTLS_DIR=~/p
 
 ## Доработать под себя с помощью ИИ
 
-Откройте папку проекта в Claude Code (или другом ИИ-ассистенте для кода) и начните с [AI_PROMPT.md](AI_PROMPT.md): там устройство проекта, правила платформы PS4 и как выпускать версии. Допишите в конце свою задачу.
+Откройте папку проекта в ИИ-ассистенте для кода и начните с [AI_PROMPT.md](AI_PROMPT.md): там устройство проекта, правила платформы PS4 и как выпускать версии. Допишите в конце свою задачу.
 
 ## Благодарности
 
-- **Rick Sanchez** — страницы каталога, жанры, «Хочу поиграть» и исправления в версии 3.0.
+- **[KiselevP](https://github.com/KiselevP)** — соавтор версии 3.0: страницы каталога, жанры, «Хочу поиграть» и исправления.
 - DeepSeek — первая основа, с которой всё началось.
 - [OpenOrbis](https://github.com/OpenOrbis) — тулчейн; [GoldHEN](https://github.com/GoldHEN) — SDK; Remote Package Installer (flatz) — установка пакетов.
 - [libsmb2](https://github.com/sahlberg/libsmb2) и [libnfs](https://github.com/sahlberg/libnfs) (Ronnie Sahlberg, LGPL-2.1) — сетевые хранилища, исходники и лицензии в `app/third_party/`.
