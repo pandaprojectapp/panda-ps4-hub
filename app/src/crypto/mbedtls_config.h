@@ -31,6 +31,7 @@
 
 #define MBEDTLS_BIGNUM_C
 #define MBEDTLS_RSA_C
+#define MBEDTLS_PKCS1_V15   /* подписи RSA: без него не проверяется ни одна RSA-цепочка (Let's Encrypt YR2 → ISRG Root X1 у GitHub) */
 #define MBEDTLS_PK_C
 #define MBEDTLS_PK_PARSE_C
 #define MBEDTLS_PK_WRITE_C
