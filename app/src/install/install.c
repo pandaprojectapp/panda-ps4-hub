@@ -156,11 +156,14 @@ int inst_install(const char *pkg, InstProgress cb, void *ud)
     /* Патч без игры система скачает и навсегда оставит в очереди «Загрузки» — и потом не примет
        этот же патч снова (0x80990015). Поэтому без установленной игры патч не отправляем. */
     if (!strncmp(cat, "gp", 2) || !strncmp(cat, "ac", 2)) {
-        char base[96];
+        char base[96], ext[112];
         snprintf(base, sizeof base, "/user/app/%s/app.pkg", tid);
+        snprintf(ext, sizeof ext, "/mnt/ext0%s", base);   /* игра на расширенном хранилище */
         long long have = -1;
-        if (gh_enter()) { have = fs_size(base); gh_leave(); }
-        if (have < 0) {
+        bool looked = gh_enter();
+        if (looked) { have = fs_size(base); if (have < 0) have = fs_size(ext); gh_leave(); }
+        else log_printf("install %s: не проверить, стоит ли игра (GoldHEN SDK) — ставим как есть", tid);
+        if (looked && have < 0) {
             log_printf("install %s: нет базовой игры %s", tid, base);
             snprintf(s_tid, sizeof s_tid, "%s", tid);
             return -3;
@@ -235,7 +238,13 @@ static bool has_ci(const char *s, const char *w)   /* поиск без учёт
     return false;
 }
 static bool is_backport(const char *name) { return has_ci(name, "BACKPORT"); }
-static bool is_dlc(const char *name) { return has_ci(name, "DLC") || has_ci(name, "-A0000-V"); }   /* A0000 — доп. контент */
+/* DLC: «DLC» или «-A0000-V» (A0000 — доп. контент) в имени файла или в папках внутри раздачи.
+   Корневую папку раздачи не смотрим: «Game + DLC» / «Incl.DLC» — там и сама игра. */
+static bool is_dlc(const char *path)
+{
+    const char *top = strchr(path, '/');
+    return has_ci(top ? top + 1 : path, "DLC") || has_ci(path, "-A0000-V");
+}
 
 /* Неофициальная озвучка вшита в патч: «…A0107-V0107__RUS_V_GamesVoice__BP.pkg».
    shortcut: знаем только подпись RUS_V_ (так их называют на love-games), другие — когда встретятся */
@@ -256,7 +265,8 @@ static bool is_info_fix(const char *nm)   /* «Fix Game Info», «OptionalFix» 
 static bool is_full(const char *nm)   /* полная игра с версией в имени: «- 1.04 Game», «FULLGAME», «Game_Full», «Repack» */
 {
     if (is_info_fix(nm)) return false;
-    if (has_ci(nm, "[GAME]") || has_ci(nm, "_GAME_") || has_ci(nm, "FULLGAME") || has_ci(nm, "FULL_GAME") || has_ci(nm, "GAME_FULL") || has_ci(nm, "BASEGAME") || has_ci(nm, "REPACK")) return true;
+    if (has_ci(nm, "[GAME]") || has_ci(nm, "_GAME_") || has_ci(nm, "FULLGAME") || has_ci(nm, "FULL_GAME") || has_ci(nm, "GAME_FULL") || has_ci(nm, "BASEGAME")) return true;
+    if (has_ci(nm, "REPACK")) return !has_ci(nm, "PATCH") && !has_ci(nm, "UPDATE");   /* «1.06.PATCH.REPACK» — патч */
     const char *g = strstr(nm, " Game");
     return g && (g[5] == '.' || g[5] == ' ' || g[5] == '_');
 }
@@ -282,6 +292,7 @@ static bool better_base(const PlanFile *a, const PlanFile *b)
     if (a->mark != b->mark) return a->mark;   /* «Game» в имени — точно игра, а не русификатор без версии */
     /* русская — если это та же игра, а не мелкий русификатор без версии рядом с ней */
     if (a->rus != b->rus && a->sz >= b->sz / 4 && b->sz >= a->sz / 4) return a->rus;
+    if (a->sz && b->sz && (a->sz > b->sz * 10 || b->sz > a->sz * 10)) return a->sz > b->sz;   /* 10 МБ «_Rus» рядом с игрой — не игра */
     if (a->v != b->v) return a->v < b->v;
     return a->sz > b->sz;
 }
@@ -354,11 +365,19 @@ int inst_plan(const char *const *files, const uint64_t *sizes, int n, int fw100,
         p->rus = has_ci(bn, "RUS");
         p->fix = is_info_fix(bn);
         p->mark = is_full(bn);
-        p->full = p->v <= 100 || p->mark;
+        /* без версии в имени — игра, если это не бэкпорт и не обновление («02_Backport_[5.05-7.55]» — патч к игре) */
+        p->full = (p->v <= 100 && (p->hasv || (!p->bp && !p->upd))) || p->mark;
         p->upd = is_update(bn);
         p->sz = sizes ? sizes[i] : 0;
         cusa_of(nm, p->cusa);
     }
+
+    /* крошечный PKG без версии рядом с игрой в 20+ раз больше — допконтент («Unlock-Offline», «Skin.Pack» на 1 МБ):
+       ставим после игры, как DLC, а не вместо неё */
+    uint64_t maxsz = 0;
+    for (int k = 0; k < nf; k++) if (f[k].sz > maxsz) maxsz = f[k].sz;
+    for (int k = 0; k < nf; k++)
+        if (f[k].sz && !f[k].hasv && !f[k].mark && !f[k].upd && !f[k].bp && !f[k].vo && f[k].sz * 20 < maxsz) { dlc[ndlc++] = f[k].i; f[k--] = f[--nf]; }
 
     /* файл без CUSA в имени — к игре соседа по папке («Sigma_PS4-HR/…-HR.pkg» рядом с «…CUSA25889…») */
     for (int k = 0; k < nf; k++) {
@@ -396,10 +415,12 @@ int inst_plan(const char *const *files, const uint64_t *sizes, int n, int fw100,
         if (!first || (want[0] && strcmp(grp, want))) continue;   /* группа уже разобрана или не та игра */
 
         bool has_full = false, has_plain = false;   /* plain — не обновление и не бэкпорт: база, если полных нет */
+        uint64_t game_sz = 0;   /* самая крупная полная игра не-бэкпорт (под любую прошивку) */
         for (int k = 0; k < nf; k++) {
             if (strcmp(f[k].cusa, grp)) continue;
             has_full |= f[k].full;
             has_plain |= !f[k].upd && !f[k].bp;
+            if (f[k].full && !f[k].bp && f[k].sz > game_sz) game_sz = f[k].sz;
         }
         int base = -1, patch = -1;
         for (int pass = 0; pass < 2 && base < 0; pass++)   /* 0 — база под прошивку, 1 — спасённая бэкпортом */
@@ -407,6 +428,7 @@ int inst_plan(const char *const *files, const uint64_t *sizes, int n, int fw100,
                 const PlanFile *p = &f[k];
                 if (strcmp(p->cusa, grp) || p->ok != (pass == 0)) continue;
                 if (has_full ? !p->full : p->upd || (p->bp && has_plain)) continue;
+                if (p->bp && p->sz && p->sz * 4 < game_sz) continue;   /* «v1.00_BACKPORT» на 159 МБ — патч к игре [11.50] на 9 ГБ */
                 if (pass == 1 && pick_patch(f, nf, grp, k) < 0) continue;
                 if (base < 0 || better_base(p, &f[base])) base = k;
             }

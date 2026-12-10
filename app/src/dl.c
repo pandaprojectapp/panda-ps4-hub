@@ -300,8 +300,8 @@ static bool install_all_locked(Download *d)
         set_state(d, DL_INSTALL, "Установка %d из %d…", i + 1, d->plan_n);
         d->install_pct = 0;
         int rc = inst_install(full, progress_cb, d);
-        if (rc == -2 && i > 0) {   /* патч/DLC требует прошивку новее — игра уже стоит, пропускаем */
-            log_printf("skip %s: нужна прошивка новее", bt_file_path(bt, d->plan[i]));
+        if ((rc == -2 || rc == -3) && i > 0) {   /* патч/DLC не под эту прошивку или к другой игре (регион) — игра уже стоит, пропускаем */
+            log_printf("skip %s: rc %d", bt_file_path(bt, d->plan[i]), rc);
             d->installed_n = i + 1;
             continue;
         }

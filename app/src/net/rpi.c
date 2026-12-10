@@ -237,7 +237,16 @@ int rpi_install(const char *local_path, void (*progress)(void *ud, int pct), voi
             s_idle = 0;
             return -18;
         }
-        if (gh_enter()) { have = real_size(done_path); gh_leave(); }
+        if (gh_enter()) {
+            have = real_size(done_path);
+            if (have < size) {   /* в настройках PS4 место установки — расширенное хранилище */
+                char ext[300];
+                snprintf(ext, sizeof ext, "/mnt/ext0%s", done_path);
+                long long e = real_size(ext);
+                if (e > have) have = e;
+            }
+            gh_leave();
+        }
         if (have >= size && size > 0) { s_idle = 0; if (progress) progress(ud, 100); log_printf("rpi: установлено %s", done_path); return 0; }
         long long sent = srv_bytes_sent() - sent0;
         if (sent + have != last) { last = sent + have; idle = 0; } else idle++;

@@ -21,7 +21,19 @@ int main(void){
   n = plan(e,1,o); assert(n==1);
   const char *cp[] = {"Clover.Pit.CUSA58411.Unholy.Fusion-CyB1K.pkg","EP7107-CUSA58411_00-0317175623617738-A0100-V0100-CyB1K.pkg","EP7107-CUSA58411_00-0317175623617738-A0101-V0100-CyB1K.pkg",".pad/65536"};
   uint64_t cs[] = {1048576, 230686720, 241106944, 65536}; char r[128];
-  n = inst_plan(cp,cs,4,900,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==1 && o[1]==2);   /* не служебный Fusion на 1 МБ */
+  n = inst_plan(cp,cs,4,900,"",NULL,o,8,r,sizeof r); assert(n==3 && o[0]==1 && o[1]==2 && o[2]==0);   /* Fusion на 1 МБ — допконтент: после игры, а не вместо неё */
+  /* NBA 2K16: «1.06.PATCH.REPACK» — патч, хоть и Repack; игра — файл без версии */
+  const char *nba[] = {"NBA 2K16/N_02764-LaKiTu.pkg","NBA 2K16/N_02764_1.06.PATCH.REPACK.PS4-GCMR.pkg"};
+  uint64_t ns[] = {43872092160ull, 2383609856ull};
+  n = inst_plan(nba,ns,2,1100,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==0 && o[1]==1);
+  /* Watch Dogs Legion: бэкпорт без версии — патч к игре, ставится после неё */
+  const char *wd[] = {"W/W_CUSA13035_01_v1.24.pkg","W/W_CUSA13035_02_Backport_[5.05-7.55].pkg"};
+  uint64_t ws[] = {41618000000ull, 225000000ull};
+  n = inst_plan(wd,ws,2,702,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==0 && o[1]==1);
+  /* «Game + DLC» в имени корневой папки — это ещё не DLC */
+  const char *gd[] = {"Oddworld.Incl.Update.and.DLC/Oddworld.PS4.pkg","Oddworld.Incl.Update.and.DLC/Oddworld.Update.v1.06.PS4.pkg","Oddworld.Incl.Update.and.DLC/Oddworld.Alfs.Escape.DLC.PS4.pkg"};
+  uint64_t gs[] = {4872000000ull, 2741000000ull, 1048576};
+  n = inst_plan(gd,gs,3,900,"",NULL,o,8,r,sizeof r); assert(n==3 && o[0]==0 && o[1]==1 && o[2]==2);
 
   /* случаи с прогона всего каталога (декабрь 2026) */
   const char *g1[] = {"Stray (CUSA24899) - 1.04 Game.pkg"};   /* игра с версией в имени — не «только патч» */

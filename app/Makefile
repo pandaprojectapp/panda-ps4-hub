@@ -9,7 +9,7 @@
 # make clean
 
 TITLE       := Panda PS4 Hub
-VERSION     := 3.03
+VERSION     := 3.04
 TITLE_ID    := BREW00201
 CONTENT_ID  := IV0000-BREW00201_00-PS4HUB0000000000
 
