@@ -305,6 +305,7 @@ static bool install_all_locked(Download *d)
             d->installed_n = i + 1;
             continue;
         }
+        if (rc == -18) { set_state(d, DL_PAUSED, "Установка отменена · ✕ — поставить заново"); return false; }
         if (rc != 0) {
             set_state(d, DL_ERROR, "%s · ✕ — повторить", inst_strerror(rc));
             log_printf("install fail %d: %s", rc, bt_file_path(bt, d->plan[i]));
@@ -657,6 +658,19 @@ void dl_pause(Download *d)
 {
     if (!d) return;
     if (d->state == DL_SEED) { d->seed_stop = true; return; }
+    if (d->state == DL_INSTALL) {   /* отмена — только вторым нажатием, случайно не оборвать */
+        static Download *s_cd;
+        static uint32_t s_cu;
+        if (s_cd != d || SDL_GetTicks() > s_cu) {
+            s_cd = d;
+            s_cu = SDL_GetTicks() + 6000;
+            app_status("Нажмите ✕ ещё раз, чтобы отменить установку");
+            return;
+        }
+        s_cu = 0;
+        rpi_cancel();
+        return;
+    }
     if (d->state == DL_DOWNLOAD || d->state == DL_TRACKER) {
         d->stop = true;
         return;

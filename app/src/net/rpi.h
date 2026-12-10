@@ -12,3 +12,5 @@ bool rpi_running(void);
 unsigned rpi_last_error(void);
 /* Сколько секунд установщик PS4 ничего не забирает в текущей установке (0 — идёт или установки нет). */
 int  rpi_idle_sec(void);
+/* Отменить текущую установку: rpi_install вернёт -18. */
+void rpi_cancel(void);

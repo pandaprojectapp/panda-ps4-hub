@@ -130,6 +130,20 @@ static long long real_size(const char *path)
     return fs_size(path);
 }
 
+/* Команда задаче загрузчика. RPI читает task_id только из JSON в теле POST — из строки запроса не берёт. */
+static bool task_cmd(const char *cmd, int task)
+{
+    char u[120], body[40];
+    snprintf(u, sizeof u, "http://127.0.0.1:%d/%s", RPI_PORT, cmd);
+    snprintf(body, sizeof body, "{\"task_id\":%d}", task);
+    char *b = NULL; size_t l = 0;
+    int st = http_post_mem(u, body, &b, &l, 4096);
+    bool ok = st == 200 && b && strstr(b, "\"success\"");
+    log_printf("rpi: %s %d -> %d %s", cmd, task, st, b ? b : "");
+    free(b);
+    return ok;
+}
+
 /* Задачи загрузчика, где лежит пакет ровно такого размера: имя каталога — номер задачи в hex. */
 static void unregister_stale(long long size)
 {
@@ -148,25 +162,22 @@ static void unregister_stale(long long size)
     }
     if (d) closedir(d);
     gh_leave();
-    for (int i = 0; i < n; i++) {
-        char u[200];
-        snprintf(u, sizeof u, "http://127.0.0.1:%d/unregister_task?task_id=%d", RPI_PORT, ids[i]);
-        char *b = NULL; size_t l = 0;
-        int st = http_get_mem(u, &b, &l, 4096);
-        log_printf("rpi: снята старая задача %d -> %d %s", ids[i], st, b ? b : "");
-        free(b);
-    }
+    for (int i = 0; i < n; i++) task_cmd("unregister_task", ids[i]);
 }
 
 static unsigned s_err;
 unsigned rpi_last_error(void) { return s_err; }
 static volatile int s_idle;
+static volatile bool s_cancel;
+
+void rpi_cancel(void) { s_cancel = true; }
 int rpi_idle_sec(void) { return s_idle; }
 
 int rpi_install(const char *local_path, void (*progress)(void *ud, int pct), void *ud,
                 const char *done_path, long long size)
 {
     s_err = 0;
+    s_cancel = false;
     int e = rpi_ensure();
     if (e) return e == -2 ? -10 : -17;   /* -2 — BinLoader закрыт; иначе payload не поднялся */
 
@@ -220,6 +231,12 @@ int rpi_install(const char *local_path, void (*progress)(void *ud, int pct), voi
         long long moved = srv_bytes_sent() - sent0;
         if (idle >= (moved == 0 && have <= 0 ? 600 : 3600)) break;
         sleep(1);
+        if (s_cancel) {   /* снимаем задачу, чтобы не висела в Уведомления → Загрузки */
+            task_cmd("stop_task", task);
+            task_cmd("unregister_task", task);
+            s_idle = 0;
+            return -18;
+        }
         if (gh_enter()) { have = real_size(done_path); gh_leave(); }
         if (have >= size && size > 0) { s_idle = 0; if (progress) progress(ud, 100); log_printf("rpi: установлено %s", done_path); return 0; }
         long long sent = srv_bytes_sent() - sent0;
