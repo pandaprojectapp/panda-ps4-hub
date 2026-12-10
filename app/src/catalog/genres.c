@@ -32,6 +32,7 @@ typedef struct {
     char    *cover_rel;
     char    *slug;
     char    *title;
+    char    *norm;   /* название и CUSA для поиска, см. search_norm */
 } GenreEntry;
 
 static GenreEntry *s_entries;
@@ -55,6 +56,7 @@ void genres_free(void)
         free(s_entries[i].cover_rel);
         free(s_entries[i].slug);
         free(s_entries[i].title);
+        free(s_entries[i].norm);
     }
     free(s_entries);
     s_entries = NULL;
@@ -76,6 +78,63 @@ static int split_tsv(char *line, char *cols[], int max_cols)
     return n;
 }
 
+/* Для поиска: строчные буквы (латиница с диакритикой → без неё, кириллица, ё → е), апострофы
+   выкидываем («Director's» → «directors»), остальные знаки → пробел, римские II…X → цифры.
+   Результат — слова через один пробел. */
+void search_norm(const char *in, char *out, size_t sz)
+{
+    static const char lat1[] = "aaaaaaaceeeeiiiidnooooo ouuuuy y";   /* U+00E0…U+00FF */
+    char tmp[1024];
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)in;
+    while (*p && o + 3 < sizeof tmp) {
+        unsigned c = *p;
+        if (c < 0x80) {
+            if (c >= 'A' && c <= 'Z') tmp[o++] = (char)(c + 32);
+            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) tmp[o++] = (char)c;
+            else if (c != '\'') tmp[o++] = ' ';
+            p++;
+        } else if (c == 0xD0 || c == 0xD1) {                     /* кириллица */
+            unsigned c2 = p[1];
+            if (!c2) break;
+            unsigned cp = ((c & 0x1F) << 6) | (c2 & 0x3F);
+            if (cp >= 0x410 && cp <= 0x42F) cp += 0x20;            /* А-Я */
+            if (cp == 0x401 || cp == 0x451) cp = 0x435;            /* Ё ё → е */
+            tmp[o++] = (char)(0xC0 | (cp >> 6));
+            tmp[o++] = (char)(0x80 | (cp & 0x3F));
+            p += 2;
+        } else if (c == 0xC3 && p[1]) {                            /* Latin-1: é → e */
+            unsigned cp = 0xC0 + (p[1] & 0x3F);
+            if (cp >= 0xC0 && cp <= 0xDE) cp += 0x20;
+            char l = cp >= 0xE0 ? lat1[cp - 0xE0] : 's';   /* 0xDF — ß */
+            tmp[o++] = l == ' ' ? ' ' : l;
+            p += 2;
+        } else if (c == 0xE2 && p[1] == 0x80 && p[2] == 0x99) {   /* ’ — как апостроф */
+            p += 3;
+        } else {                                                   /* прочие символы (™, –, «») — разделитель */
+            tmp[o++] = ' ';
+            p++;
+            while ((*p & 0xC0) == 0x80) p++;
+        }
+    }
+    tmp[o] = 0;
+
+    static const char *const roman[] = { "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x" };
+    size_t w = 0;
+    if (sz) out[0] = 0;
+    char *save = NULL;
+    for (char *t = strtok_r(tmp, " ", &save); t; t = strtok_r(NULL, " ", &save)) {
+        char num[4];
+        for (int r = 0; r < 9; r++) if (!strcmp(t, roman[r])) { snprintf(num, sizeof num, "%d", r + 2); t = num; break; }
+        size_t l = strlen(t);
+        if (w + l + 2 > sz) break;
+        if (w) out[w++] = ' ';
+        memcpy(out + w, t, l);
+        w += l;
+        out[w] = 0;
+    }
+}
+
 static bool add_entry(uint32_t mask, int id, const char *cusa, const char *sz,
                       const char *cov, const char *slug, const char *title)
 {
@@ -95,10 +154,15 @@ static bool add_entry(uint32_t mask, int id, const char *cusa, const char *sz,
     e.cover_rel = (cov && cov[0]) ? strdup(cov) : NULL;
     e.slug = strdup(slug);
     e.title = strdup(title);
-    if (!e.slug || !e.title || (cov && cov[0] && !e.cover_rel)) {
+    char hay[600], nrm[700];
+    snprintf(hay, sizeof hay, "%s %s", title, e.cusa);
+    search_norm(hay, nrm, sizeof nrm);
+    e.norm = strdup(nrm);
+    if (!e.slug || !e.title || !e.norm || (cov && cov[0] && !e.cover_rel)) {
         free(e.cover_rel);
         free(e.slug);
         free(e.title);
+        free(e.norm);
         return false;
     }
     s_entries[s_total++] = e;
@@ -224,5 +288,103 @@ Catalog *genres_page(uint32_t mask, int page, int per_page)
         idx++;
     }
     c->count = idx;
+    return c;
+}
+
+/* ---- поиск по индексу: поиск сайта отдаёт ~50 раздач всех платформ и теряет игры PS4 ---- */
+
+typedef struct { int idx; int score; } Hit;
+
+static int hit_cmp(const void *a, const void *b)
+{
+    const Hit *x = a, *y = b;
+    if (x->score != y->score) return x->score - y->score;
+    size_t lx = strlen(s_entries[x->idx].title), ly = strlen(s_entries[y->idx].title);
+    if (lx != ly) return lx < ly ? -1 : 1;
+    return s_entries[y->idx].id - s_entries[x->idx].id;   /* новее — выше */
+}
+
+static void nospace(const char *in, char *out, size_t sz)
+{
+    size_t o = 0;
+    for (; *in && o + 1 < sz; in++) if (*in != ' ') out[o++] = *in;
+    out[o] = 0;
+}
+
+/* Каждое слово запроса — начало какого-то слова названия. Меньше — лучше, -1 — не подходит. */
+static int match_score(const char *hay, char qw[][64], int qn, const char *qflat)
+{
+    int score = 0, first = -1, prev = -1;
+    for (int i = 0; i < qn; i++) {
+        size_t ql = strlen(qw[i]);
+        int pos = 0, found = -1;
+        bool exact = false;
+        for (const char *t = hay; *t; pos++) {
+            const char *e = strchr(t, ' ');
+            size_t tl = e ? (size_t)(e - t) : strlen(t);
+            if (tl >= ql && !memcmp(t, qw[i], ql)) { found = pos; exact = tl == ql; break; }
+            if (!e) break;
+            t = e + 1;
+        }
+        if (found < 0) {
+            /* «spiderman», «2k25», «residentevil» — сравниваем без пробелов */
+            char flat[700];
+            nospace(hay, flat, sizeof flat);
+            return strlen(qflat) >= 4 && strstr(flat, qflat) ? 900 : -1;
+        }
+        if (first < 0) first = found;
+        if (!exact) score += 2;
+        if (found < prev) score += 3;   /* слова не по порядку */
+        prev = found;
+    }
+    return score + first * 10;
+}
+
+Catalog *genres_search(const char *query, int max)
+{
+    char q[256];
+    search_norm(query, q, sizeof q);
+    char qw[8][64];
+    int qn = 0;
+    char *save = NULL;
+    for (char *t = strtok_r(q, " ", &save); t && qn < 8; t = strtok_r(NULL, " ", &save)) {
+        if (!strcmp(t, "ps4")) continue;   /* у всех в названии «[PS4]» */
+        snprintf(qw[qn++], sizeof qw[0], "%s", t);
+    }
+    Catalog *c = calloc(1, sizeof *c);
+    if (!c) return NULL;
+    c->page = c->total_pages = 1;
+    if (!qn || !s_total) return c;
+    char qflat[256] = "";
+    for (int i = 0; i < qn; i++) strncat(qflat, qw[i], sizeof qflat - strlen(qflat) - 1);
+
+    Hit *hits = malloc(sizeof *hits * (size_t)s_total);
+    if (!hits) return c;
+    int n = 0;
+    for (int i = 0; i < s_total; i++) {
+        int sc = match_score(s_entries[i].norm, qw, qn, qflat);
+        if (sc >= 0) hits[n++] = (Hit){ i, sc };
+    }
+    qsort(hits, (size_t)n, sizeof *hits, hit_cmp);
+    c->total_items = n;
+    if (n > max) n = max;
+    c->items = calloc((size_t)(n ? n : 1), sizeof *c->items);
+    for (int k = 0; c->items && k < n; k++) {
+        const GenreEntry *e = &s_entries[hits[k].idx];
+        CatalogItem *it = &c->items[c->count];
+        it->title = strdup(e->title);
+        it->slug = strdup(e->slug);
+        if (e->cover_rel) {
+            char abs[512];
+            snprintf(abs, sizeof abs, !strncmp(e->cover_rel, "http", 4) ? "%s" : e->cover_rel[0] == '/' ? CATALOG_BASE "%s" : CATALOG_BASE "/%s", e->cover_rel);
+            it->cover_url = strdup(abs);
+        }
+        snprintf(it->cusa, sizeof it->cusa, "%s", e->cusa);
+        snprintf(it->size_text, sizeof it->size_text, "%s", e->size_text);
+        it->id = e->id;
+        if (!it->title || !it->slug) { free(it->title); free(it->slug); free(it->cover_url); memset(it, 0, sizeof *it); continue; }
+        c->count++;
+    }
+    free(hits);
     return c;
 }

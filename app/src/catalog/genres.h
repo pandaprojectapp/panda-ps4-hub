@@ -33,3 +33,6 @@ void          genres_free(void);
 int           genres_total(void);
 int           genres_count(uint32_t mask);
 Catalog      *genres_page(uint32_t mask, int page, int per_page);
+/* Поиск по всему индексу PS4: каждое слово запроса — начало слова в названии (или CUSA). */
+Catalog      *genres_search(const char *query, int max);
+void          search_norm(const char *in, char *out, size_t sz);

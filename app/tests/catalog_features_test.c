@@ -211,8 +211,96 @@ static void test_pagination_parser(void)
     assert(lg_parse_total_pages(last_html, 10) == 10);
 }
 
+static int find_rank(const char *query, const char *slug, int *total)
+{
+    Catalog *c = genres_search(query, 100000);
+    assert(c);
+    int rank = -1;
+    for (int i = 0; i < c->count && rank < 0; i++) if (!strcmp(c->items[i].slug, slug)) rank = i;
+    if (total) *total = c->count;
+    catalog_free(c);
+    return rank;
+}
+
+/* Название без «[PS4] » и хвостов « (CUSA…)», « [1.07]». */
+static void base_name(const char *t, char *out, size_t sz)
+{
+    if (t[0] == '[' && strstr(t, "] ")) t = strstr(t, "] ") + 2;   /* бывает и «[PS4 ]» */
+    snprintf(out, sz, "%s", t);
+    char *cut = strstr(out, " (");
+    char *br = strstr(out, " [");
+    if (!cut || (br && br < cut)) cut = br;
+    if (cut) *cut = 0;
+}
+
+static void test_search_norm(void)
+{
+    char o[128];
+    search_norm("[PS4] Resident Evil: Director's Cut (CUSA33877)", o, sizeof o);
+    assert(!strcmp(o, "ps4 resident evil directors cut cusa33877"));
+    search_norm("Final Fantasy XII – The Zodiac Age", o, sizeof o);
+    assert(!strcmp(o, "final fantasy xii the zodiac age"));
+    search_norm("Grand Theft Auto V", o, sizeof o);
+    assert(!strcmp(o, "grand theft auto 5"));
+    search_norm("Pokémon ÉTÉ Ёлка ОБИТЕЛЬ", o, sizeof o);
+    assert(!strcmp(o, "pokemon ete елка обитель"));
+}
+
+static void test_search_all(const char *real_tsv)
+{
+    if (!real_tsv) return;
+    genres_load_file(real_tsv);
+    int n = genres_total();
+    assert(n > 2000);
+
+    /* жалоба из темы: «resident evil» терял вторую часть */
+    const char *must[] = { "Resident Evil 2 Remake", "Resident Evil 3 [USA]", "Resident Evil 2: DualShock", NULL };
+    Catalog *re = genres_search("резидент", 10);   /* по-русски названий нет — пусто, но не падает */
+    catalog_free(re);
+    re = genres_search("resident evil", 100);
+    for (int m = 0; must[m]; m++) {
+        bool ok = false;
+        for (int i = 0; i < re->count; i++) ok |= strstr(re->items[i].title, must[m]) != NULL;
+        if (!ok) { fprintf(stderr, "нет «%s» в «resident evil»\n", must[m]); assert(0); }
+    }
+    catalog_free(re);
+    re = genres_search("Resident evil 2", 5);
+    assert(re->count > 0 && strstr(re->items[0].title, "Resident Evil 2"));
+    catalog_free(re);
+    re = genres_search("spiderman", 5);
+    assert(re->count > 0 && strstr(re->items[0].title, "Spider"));
+    catalog_free(re);
+
+    int miss_full = 0, miss_low = 0, miss_two = 0, miss_cusa = 0, deep_full = 0;
+    for (int i = 0; i < n; i++) {
+        Catalog *one = genres_page(0, i + 1, 1);
+        const char *title = one->items[0].title, *slug = one->items[0].slug;
+        char name[512], low[512], two[512];
+        base_name(title, name, sizeof name);
+        int total = 0;
+        int r = find_rank(name, slug, &total);
+        if (r < 0) { miss_full++; fprintf(stderr, "полное: «%s» -> не найдено\n", name); }
+        else if (r >= 15) { deep_full++; fprintf(stderr, "полное: «%s» -> место %d из %d\n", name, r + 1, total); }
+        snprintf(low, sizeof low, "%s", name);
+        for (char *p = low; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
+        if (find_rank(low, slug, NULL) < 0) { miss_low++; fprintf(stderr, "строчные: «%s»\n", low); }
+        /* первые два слова */
+        snprintf(two, sizeof two, "%s", name);
+        char *sp = strchr(two, ' ');
+        if (sp) { sp = strchr(sp + 1, ' '); if (sp) *sp = 0; }
+        if (find_rank(two, slug, NULL) < 0) { miss_two++; fprintf(stderr, "два слова: «%s»\n", two); }
+        if (one->items[0].cusa[0] && find_rank(one->items[0].cusa, slug, NULL) < 0) { miss_cusa++; fprintf(stderr, "cusa: %s\n", one->items[0].cusa); }
+        catalog_free(one);
+    }
+    printf("search: %d игр; не найдено по названию %d, строчными %d, по двум словам %d, по CUSA %d; ниже 15-го места %d\n",
+           n, miss_full, miss_low, miss_two, miss_cusa, deep_full);
+    assert(!miss_full && !miss_low && !miss_two && !miss_cusa);
+}
+
 int main(int argc, char **argv)
 {
+    test_search_norm();
+    test_search_all(argc > 1 ? argv[1] : NULL);
     test_wishlist();
     test_genres_and_categories(argc > 1 ? argv[1] : NULL);
     test_pagination_parser();

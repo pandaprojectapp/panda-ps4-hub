@@ -63,10 +63,32 @@ static const char *games_word(int n)   /* 1 игра, 3 игры, 5 игр */
 
 static char s_why_job[512], s_why_search[512];
 
+/* Сначала полный индекс PS4 (поиск сайта теряет игры: отдаёт ~50 раздач всех платформ),
+   потом то, что нашёл сайт, но чего ещё нет в индексе — самые новые раздачи. */
+static Catalog *search_all(const char *q)
+{
+    Catalog *c = genres_search(q, 60);
+    Catalog *site = catalog_search(q);
+    if (!c) return site;
+    for (int i = 0; site && i < site->count; i++) {
+        CatalogItem *s = &site->items[i];
+        bool dup = false;
+        for (int k = 0; k < c->count && !dup; k++) dup = c->items[k].id == s->id;
+        if (dup) continue;
+        CatalogItem *grown = realloc(c->items, sizeof *grown * (size_t)(c->count + 1));
+        if (!grown) break;
+        c->items = grown;
+        c->items[c->count++] = *s;
+        memset(s, 0, sizeof *s);   /* строки теперь у c */
+    }
+    if (site) catalog_free(site);
+    return c;
+}
+
 static void *page_job(void *arg)
 {
     PageArg *a = arg;
-    Catalog *c = a->query[0] ? catalog_search(a->query) : catalog_page(a->section, a->page, a->sort);
+    Catalog *c = a->query[0] ? search_all(a->query) : catalog_page(a->section, a->page, a->sort);
     if (!c) net_why(CATALOG_BASE, a->query[0] ? s_why_search : s_why_job, sizeof s_why_job);
     free(a);
     return c;
