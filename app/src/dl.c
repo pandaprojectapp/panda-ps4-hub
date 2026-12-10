@@ -290,7 +290,7 @@ static void apply_sel(Download *d)
 }
 
 /* Ставит недоставленные PKG плана. false — ошибка, статус уже выставлен. */
-static bool install_all(Download *d)
+static bool install_all_locked(Download *d)
 {
     BtTorrent *bt = d->bt;
     set_state(d, DL_INSTALL, "Установка…");
@@ -314,6 +314,22 @@ static bool install_all(Download *d)
     }
     d->installed_n = d->plan_n;
     return true;
+}
+
+/* PS4 ставит пакеты по одному: две установки сразу путают её очередь (задачи виснут в
+   Уведомления → Загрузки), поэтому остальные игры ждут здесь. ✕ на ожидающей — пауза. */
+static SDL_atomic_t s_installing;
+
+static bool install_all(Download *d)
+{
+    while (!SDL_AtomicCAS(&s_installing, 0, 1)) {
+        if (d->stop) { set_state(d, DL_PAUSED, "Пауза — X, чтобы продолжить"); return false; }
+        set_state(d, DL_TRACKER, "Скачано · ждёт, пока поставится другая игра");
+        sleep(1);
+    }
+    bool ok = install_all_locked(d);
+    SDL_AtomicSet(&s_installing, 0);
+    return ok;
 }
 
 /* Раздаём после загрузки, пока не наберём рейтинг или время (Настройки → Торрент-клиент), или пока не нажмут ✕. */
