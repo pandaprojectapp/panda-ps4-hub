@@ -183,6 +183,17 @@ int inst_install(const char *pkg, InstProgress cb, void *ud)
 
 /* ---- выбор файлов ---- */
 
+/* «Update1.12», «Patch1.01», «Game1.00» — версия сразу после слова */
+static bool after_word(const char *name, const char *c)
+{
+    static const char *const W[] = { "update", "patch", "game", "upd", "ver", "version" };
+    for (size_t k = 0; k < sizeof W / sizeof *W; k++) {
+        size_t n = strlen(W[k]);
+        if ((size_t)(c - name) >= n && !strncasecmp(c - n, W[k], n)) return true;
+    }
+    return false;
+}
+
 /* Версия из имени файла: «_v1.00_[5.05]», «- 1.01 Fix.pkg», «v2.08». Цифры внутри [...] —
    диапазон прошивок, их пропускаем. Возвращает 100 для 1.00, -1 если версии нет. */
 static int get_version(const char *path)
@@ -205,11 +216,12 @@ static int get_version(const char *path)
         if (depth || *c < '0' || *c > '9') continue;
         if (c > name && ((c[-1] >= '0' && c[-1] <= '9') || c[-1] == '.')) continue;
         if (c > name && ((c[-1] >= 'a' && c[-1] <= 'z') || (c[-1] >= 'A' && c[-1] <= 'Z')) &&
-            c[-1] != 'v' && c[-1] != 'V') continue;   /* CUSA06510 и т.п. */
+            c[-1] != 'v' && c[-1] != 'V' && !after_word(name, c)) continue;   /* CUSA06510 и т.п. */
         const char *d = c;
         int a = 0, n = 0;
         while (*d >= '0' && *d <= '9' && n < 3) { a = a * 10 + (*d - '0'); d++; n++; }
-        if (*d != '.' || !(d[1] >= '0' && d[1] <= '9') || !(d[2] >= '0' && d[2] <= '9') ||
+        bool us = *d == '_' && c > name && (c[-1] == 'v' || c[-1] == 'V');   /* «UPD_v1_08» */
+        if ((*d != '.' && !us) || !(d[1] >= '0' && d[1] <= '9') || !(d[2] >= '0' && d[2] <= '9') ||
             (d[3] >= '0' && d[3] <= '9')) continue;
         return a * 100 + (d[1] - '0') * 10 + (d[2] - '0');
     }
@@ -263,15 +275,19 @@ void inst_voice_copy(const char *p, char *out, int sz)
 static const char *base_name(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
 static bool is_info_fix(const char *nm)   /* «Fix Game Info», «OptionalFix» — служебные мелочи, не игра и не нужный патч */
 {
-    return has_ci(nm, "GAME INFO") || has_ci(nm, "FIX INFO") || has_ci(nm, "VERSION FIX") || has_ci(nm, "OPTIONALFIX");
+    return has_ci(nm, "GAME INFO") || has_ci(nm, "FIX INFO") || has_ci(nm, "VERSION FIX") || has_ci(nm, "FIX VERSION") || has_ci(nm, "OPTIONALFIX");
 }
 static bool is_full(const char *nm)   /* полная игра с версией в имени: «- 1.04 Game», «FULLGAME», «Game_Full», «Repack» */
 {
     if (is_info_fix(nm)) return false;
     if (has_ci(nm, "[GAME]") || has_ci(nm, "_GAME_") || has_ci(nm, "FULLGAME") || has_ci(nm, "FULL_GAME") || has_ci(nm, "GAME_FULL") || has_ci(nm, "BASEGAME")) return true;
     if (has_ci(nm, "REPACK")) return !has_ci(nm, "PATCH") && !has_ci(nm, "UPDATE");   /* «1.06.PATCH.REPACK» — патч */
-    const char *g = strstr(nm, " Game");
-    return g && (g[5] == '.' || g[5] == ' ' || g[5] == '_');
+    for (const char *g = nm; *g; g++) {   /* «- 1.04 Game», « GAME [11.00]», «_Game1.00» (не «_Game.of.Crone» — это DLC) */
+        if ((*g != ' ' && *g != '_') || strncasecmp(g + 1, "game", 4)) continue;
+        char e = g[5];
+        if (*g == ' ' ? (e == '.' || e == ' ' || e == '_') : (e >= '0' && e <= '9')) return true;
+    }
+    return false;
 }
 static bool is_update(const char *nm) { return has_ci(nm, "UPDATE") || has_ci(nm, "PATCH") || is_info_fix(nm); }
 
@@ -369,8 +385,8 @@ int inst_plan(const char *const *files, const uint64_t *sizes, int n, int fw100,
         p->fix = is_info_fix(bn);
         p->mark = is_full(bn);
         /* без версии в имени — игра, если это не бэкпорт и не обновление («02_Backport_[5.05-7.55]» — патч к игре) */
-        p->full = (p->v <= 100 && (p->hasv || (!p->bp && !p->upd))) || p->mark;
         p->upd = is_update(bn);
+        p->full = (p->v <= 100 && (p->hasv || (!p->bp && !p->upd))) || p->mark;
         p->sz = sizes ? sizes[i] : 0;
         cusa_of(nm, p->cusa);
     }

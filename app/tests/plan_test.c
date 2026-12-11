@@ -57,4 +57,23 @@ int main(void){
   n = plan(g7,2,o); assert(n==2 && o[0]==0 && o[1]==1);   /* «13.CyB1K» — не прошивка 13 */
   const char *g8[] = {"G_v1.00_[FW900].pkg"};
   n = inst_plan(g8,NULL,1,672,"",NULL,o,8,r,sizeof r); assert(n==0);   /* FW900 на 6.72 не идёт */
+  /* «Update1.12», «UPD_v1_08», «Patch1.01» — версии после слова: патч ставится после игры, а не вместо неё */
+  const char *ed[] = {"E/1-EP0177-CUSA26204_00-TED0000000000000.v1.00.pkg","E/2-EP0177-CUSA26204_00-TED0000000000000.Update1.12.pkg"};
+  uint64_t es[] = {4748738560ull, 4819320832ull};
+  n = inst_plan(ed,es,2,900,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==0 && o[1]==1);
+  const char *dm[] = {"doom/CUSA15594-DOOM.pkg","doom/CUSA15594-DOOM_UPD_v1_08.pkg"};
+  uint64_t ds[] = {460000000ull, 510000000ull};
+  n = inst_plan(dm,ds,2,1100,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==0 && o[1]==1);
+  const char *cod[] = {"C/C_CUSA15283_Patch1.01_BackPort_5.05_rus.pkg","C/C_CUSA15283_Patch1.01.pkg","C/C_CUSA15283_Game1.00.pkg"};
+  uint64_t cods[] = {46563065856ull, 46555070464ull, 9779347456ull};
+  n = inst_plan(cod,cods,3,900,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==2);
+  /* «GAME [11.00]» заглавными + бэкпорт [9.00]; «Fix version» — не игра */
+  const char *sw[] = {"S/S_CUSA43805_v1.05 BACKPORT [9.00].pkg","S/S_CUSA43805_v1.05 Fix version.pkg","S/S_CUSA43805_v1.05 GAME [11.00].pkg"};
+  uint64_t sws[] = {44761088ull, 7667712ull, 22977904640ull};
+  n = inst_plan(sw,sws,3,900,"",NULL,o,8,r,sizeof r); assert(n==2 && o[0]==2 && o[1]==0);
+  n = inst_plan(sw,sws,3,505,"",NULL,o,8,r,sizeof r); assert(n==0);
+  /* «_Game.of.Crone» — DLC, не игра */
+  const char *gk[] = {"G/G_CUSA10811_v1.05_BACKPORT_[5.05].pkg","G/G_CUSA10811_v1.00_[6.72].pkg","G/G_CUSA10811_Game.of.Crone.pkg"};
+  uint64_t gks[] = {610000000ull, 280000000ull, 2000000ull};
+  n = inst_plan(gk,gks,3,900,"",NULL,o,8,r,sizeof r); assert(n==3 && o[0]==1 && o[2]==2);
   puts("plan ok"); return 0; }

@@ -288,12 +288,11 @@ static int bgft_install(const char *path, const char *cid, const char *cat, long
         }
         if (have >= size && size > 0) { s_idle = 0; if (progress) progress(ud, 100); log_printf("bgft: установлено %s", done_path); return 0; }
         if (pr == 0) {
-            if (g.err) {
-                log_printf("bgft: ошибка установки 0x%x", (unsigned)g.err);
-                s_err = (unsigned)g.err;
+            if (g.err) {   /* на прошивках, где мы этот способ не проверяли, — пробуем старый */
+                log_printf("bgft: ошибка установки 0x%x — ставим через RPI", (unsigned)g.err);
                 if (gh_enter()) { unreg(task); gh_leave(); }
                 s_idle = 0;
-                return -13;
+                return -1;
             }
             long long cur = (long long)g.done_total + g.prep + g.copy;
             if (cur != last) { last = cur; idle = 0; } else idle++;

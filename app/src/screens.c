@@ -950,7 +950,7 @@ void screens_draw_item(void)
     double gb = size_gb(it->size_text), need = gb * ((ext ? 0 : 1) + (g_cfg.manual_inst ? 0 : 1)),
            have = g_app.free_bytes / 1073741824.0;
     if (s_detail && s_detail->fw_min[0])
-        ui_textf(tx, y, ok ? COLOR_DIM : COLOR_ERR, "Прошивка %s+ · у вас %s%s", s_detail->fw_min, fw_str(), ok ? "" : " — не подойдёт");
+        ui_textf(tx, y, ok ? COLOR_DIM : COLOR_WARN, "Прошивка %s+ · у вас %s%s", s_detail->fw_min, fw_str(), ok ? "" : " — нужен бэкпорт, поищем в раздаче");   /* сайт пишет прошивку оригинала, бэкпорты в раздаче он не учитывает */
     else ui_text(tx, y, COLOR_DIM, "Прошивка не указана — файлы подберутся под вашу");
     y += 44;
     if (gb > 0 && need == 0) {
