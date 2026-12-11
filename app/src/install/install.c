@@ -123,6 +123,8 @@ static int bcd_fw(uint32_t v)
     return (int)((hi >> 4) * 10 + (hi & 0xf)) * 100 + (int)((lo >> 4) * 10 + (lo & 0xf));
 }
 
+static void *aiu(const char *sym);
+
 int inst_install(const char *pkg, InstProgress cb, void *ud)
 {
     char cid[64] = "", tid[16] = "", cat[8] = "";
@@ -170,10 +172,11 @@ int inst_install(const char *pkg, InstProgress cb, void *ud)
         }
     }
 
-    /* Игры — через RPI (BGFT): прямой AppInstallPkg не обновляет задачу PlayGo, и запуск потом
+    /* Игры — задачей BGFT (с консоли и USB — прямо из файла, с NAS — через RPI по HTTP): прямой AppInstallPkg не обновляет задачу PlayGo, и запуск потом
        падает с «Mismatched Package Digest» (0x80990091). */
     log_printf("install %s [%s] (%s) via RPI -> %s", tid, cat, pkg, done);
-    int rc = rpi_install(pkg, cb, ud, done, size);
+    aiu("sceAppInstUtilInitialize");   /* BGFT-задача «из файла» без инициализированного AppInstUtil не регистрируется */
+    int rc = rpi_install(pkg, cb, ud, done, size, cid, cat);
     if (rc != 0) log_printf("rpi install rc=%d", rc);
     return rc;
 }

@@ -53,7 +53,7 @@ int fw_major(void) { return 9; }
 int fw_minor(void) { return 0; }
 const char *fw_str(void) { return "9.00"; }
 void log_printf(const char *f, ...) { (void)f; }
-int rpi_install(const char *a, void (*cb)(void*,int), void *ud, const char *d, long long s) { (void)a;(void)cb;(void)ud;(void)d;(void)s; return 0; }
+int rpi_install(const char *a, void (*cb)(void*,int), void *ud, const char *d, long long s, const char *c1, const char *c2) { (void)c1;(void)c2;(void)a;(void)cb;(void)ud;(void)d;(void)s; return 0; }
 void *vfs_open(const char *p, int m, char *e, int es) { (void)p;(void)m;(void)e;(void)es; return NULL; }
 int vfs_pread(void *f, void *b, int l, long long o) { (void)f;(void)b;(void)l;(void)o; return -1; }
 long long vfs_size(const char *p) { (void)p; return 0; }

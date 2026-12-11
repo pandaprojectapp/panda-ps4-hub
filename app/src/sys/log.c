@@ -38,7 +38,8 @@ void log_printf(const char *fmt, ...)
         if (ftell(s_log) > 4L * 1024 * 1024) s_log = freopen(HUB_LOG, "w", s_log);   /* долгая сессия (установка, раздача) — начинаем лог заново */
     }
     SDL_UnlockMutex(s_log_mutex);
-    SDL_Log("%s", buf);
+    /* SDL_Log не зовём: порт SDL для PS4 печатает строку как формат printf, и «%20n» из URL
+       (пробел + n) писал в память — CE-34878-0 */
 }
 
 /* ---- задачи ---- */

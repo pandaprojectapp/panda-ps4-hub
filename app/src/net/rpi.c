@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -20,6 +21,8 @@
 #include "sys/fs.h"
 #include "app.h"
 #include <orbis/libkernel.h>
+#include <orbis/Sysmodule.h>
+#include "sys/vfs.h"
 
 #define RPI_PORT 12800
 #define BINLOADER_PORT 9090
@@ -144,6 +147,8 @@ static bool task_cmd(const char *cmd, int task)
     return ok;
 }
 
+static int (*s_unreg)(int);   /* снятие задачи напрямую через BGFT, когда служба поднята */
+
 /* Задачи загрузчика, где лежит пакет ровно такого размера: имя каталога — номер задачи в hex. */
 static void unregister_stale(long long size)
 {
@@ -162,7 +167,10 @@ static void unregister_stale(long long size)
     }
     if (d) closedir(d);
     gh_leave();
-    for (int i = 0; i < n; i++) task_cmd("unregister_task", ids[i]);
+    for (int i = 0; i < n; i++) {
+        if (s_unreg && gh_enter()) { log_printf("bgft: снимаем задачу %d -> 0x%x", ids[i], (unsigned)s_unreg(ids[i])); gh_leave(); }
+        else task_cmd("unregister_task", ids[i]);
+    }
 }
 
 static unsigned s_err;
@@ -173,11 +181,141 @@ static volatile bool s_cancel;
 void rpi_cancel(void) { s_cancel = true; }
 int rpi_idle_sec(void) { return s_idle; }
 
+/* ---- установка прямо из файла (как Debug Settings → Package Installer) ----
+   PS4 сама читает PKG с диска консоли или USB. Через HTTP-отдачу установщику (RPI) установка
+   шла 7–17 МБ/с: мы читали файл с того же диска, куда PS4 пишет игру. */
+typedef struct {   /* OrbisBgftDownloadParamEx; packageSize 64-битный — смещение slot то же */
+    int32_t userId, entitlementType;
+    const char *id, *contentUrl, *contentExUrl, *contentName, *iconPath, *skuId;
+    int32_t option;
+    const char *playgoScenarioId, *releaseDate, *packageType, *packageSubType;
+    uint64_t packageSize;
+    uint32_t slot;
+} BgftParam;
+typedef struct { uint32_t bits; int32_t err; uint64_t len, done, len_total, done_total; uint32_t n, ntotal, rest, rest_total; int32_t prep, copy; } BgftProg;
+_Static_assert(sizeof(BgftParam) == 112 && offsetof(BgftParam, slot) == 104, "BGFT ABI");
+_Static_assert(sizeof(BgftProg) == 64, "BGFT progress ABI");
+
+static void *bgft(const char *sym)
+{
+    static int h;
+    if (h <= 0) {
+        const char *mod = "/system/common/lib/libSceBgft.sprx";
+        sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT);
+        h = (int)sceKernelLoadStartModule(mod, 0, NULL, 0, NULL, NULL);
+        if (h <= 0 && gh_enter()) { h = (int)sceKernelLoadStartModule(mod, 0, NULL, 0, NULL, NULL); gh_leave(); }
+        if (h <= 0) { log_printf("bgft: module 0x%x", (unsigned)h); h = -1; return NULL; }
+        int (*init)(void *) = NULL;
+        sceKernelDlsym(h, "sceBgftServiceIntInit", (void **)&init);
+        static struct { void *heap; size_t sz; } ip;
+        if (!ip.heap) { ip.sz = 1 << 20; ip.heap = calloc(1, ip.sz); }
+        int rc = init ? init(&ip) : -1;
+        log_printf("bgft: init 0x%x", (unsigned)rc);   /* 0x80990001 — уже инициализирован, не страшно */
+        if (init && rc < 0 && rc != (int)0x80990001 && gh_enter()) {   /* 0x80990050 — не хватает прав приложения */
+            rc = init(&ip);
+            gh_leave();
+            log_printf("bgft: init вне песочницы 0x%x", (unsigned)rc);
+        }
+    }
+    void *f = NULL;
+    if (h > 0) sceKernelDlsym(h, sym, &f);
+    if (!f) log_printf("bgft: нет %s", sym);
+    return f;
+}
+
+/* -1 — не получилось зарегистрировать (тогда ставим по-старому, через RPI). */
+static int bgft_install(const char *path, const char *cid, const char *cat, long long size,
+                        void (*progress)(void *ud, int pct), void *ud, const char *done_path)
+{
+    int (*reg)(BgftParam *, int *) = bgft("sceBgftServiceIntDownloadRegisterTaskByStorageEx");
+    int (*start)(int) = bgft("sceBgftServiceDownloadStartTask");
+    int (*prog)(int, BgftProg *) = bgft("sceBgftServiceDownloadGetProgress");
+    int (*stop)(int) = bgft("sceBgftServiceIntDownloadStopTask");
+    int (*unreg)(int) = bgft("sceBgftServiceIntDownloadUnregisterTask");
+    if (!reg || !start || !prog || !unreg) return -1;
+    /* поля — как у Itemzflow/FPKGi: остальное система берёт из самого файла. /data — псевдоним
+       для приложений, установщик принимает только настоящий путь /user/data (иначе 0x80990002). */
+    char real[1100];
+    snprintf(real, sizeof real, !strncmp(path, "/data/", 6) ? "/user%s" : "%s", path);
+    BgftParam p = { .entitlementType = 5, .id = "", .contentUrl = real, .contentName = cid,
+                    .iconPath = "/update/fakepic.png", .option = 0x10000 /* DISABLE_CDN_QUERY_PARAM */,
+                    .playgoScenarioId = "0" };
+    /* служба пускает только с правами системы (иначе 0x80990007): каждый вызов — в коротком окне GoldHEN */
+    s_unreg = unreg;
+    int task = -1, rc = -1;
+    if (gh_enter()) { rc = reg(&p, &task); gh_leave(); }
+    if (rc == (int)0x80990015 || rc == (int)0x80990086) {   /* висит прошлая попытка этого пакета */
+        int (*find)(const char *, int, int *) = bgft("sceBgftServiceIntDownloadFindActiveTask");
+        int sub = !strncmp(cat, "gp", 2) ? 8 : !strncmp(cat, "ac", 2) ? 7 : 6;   /* GAME_PATCH / GAME_AC / GAME */
+        int old = -1;
+        if (find && gh_enter()) {
+            if (find(cid, sub, &old) == 0 && old >= 0) log_printf("bgft: снимаем прошлую задачу %d -> 0x%x", old, (unsigned)unreg(old));
+            gh_leave();
+        }
+        if (old < 0) unregister_stale(size);
+        if (gh_enter()) { rc = reg(&p, &task); gh_leave(); }
+    }
+    log_printf("bgft: register %s -> 0x%x task %d", real, (unsigned)rc, task);
+    if (rc != 0 || task < 0) { s_err = (unsigned)rc; return -1; }
+    if (gh_enter()) { rc = start(task); gh_leave(); }
+    if (rc != 0) {
+        log_printf("bgft: start 0x%x", (unsigned)rc);
+        if (gh_enter()) { unreg(task); gh_leave(); }
+        s_err = (unsigned)rc;
+        return -1;
+    }
+
+    long long last = -1;
+    int idle = 0;
+    for (;;) {
+        s_idle = idle;
+        if (idle >= 3600) break;
+        sleep(1);
+        if (s_cancel) {
+            if (gh_enter()) { if (stop) stop(task); unreg(task); gh_leave(); }
+            s_idle = 0;
+            return -18;
+        }
+        long long have = 0;
+        BgftProg g;
+        memset(&g, 0, sizeof g);
+        int pr = -1;
+        if (gh_enter()) {
+            have = real_size(done_path);
+            if (have < size) { char ext[300]; snprintf(ext, sizeof ext, "/mnt/ext0%s", done_path); long long e = real_size(ext); if (e > have) have = e; }
+            pr = prog(task, &g);
+            gh_leave();
+        }
+        if (have >= size && size > 0) { s_idle = 0; if (progress) progress(ud, 100); log_printf("bgft: установлено %s", done_path); return 0; }
+        if (pr == 0) {
+            if (g.err) {
+                log_printf("bgft: ошибка установки 0x%x", (unsigned)g.err);
+                s_err = (unsigned)g.err;
+                if (gh_enter()) { unreg(task); gh_leave(); }
+                s_idle = 0;
+                return -13;
+            }
+            long long cur = (long long)g.done_total + g.prep + g.copy;
+            if (cur != last) { last = cur; idle = 0; } else idle++;
+            if (progress && g.len_total) progress(ud, (int)((unsigned long long)g.done_total * 99 / g.len_total));
+        } else idle++;
+    }
+    s_idle = 0;
+    log_printf("bgft: нет движения %d мин", idle / 60);
+    return -14;
+}
+
 int rpi_install(const char *local_path, void (*progress)(void *ud, int pct), void *ud,
-                const char *done_path, long long size)
+                const char *done_path, long long size, const char *cid, const char *cat)
 {
     s_err = 0;
     s_cancel = false;
+    if (!vfs_is_net(local_path)) {   /* NAS — только через HTTP: системе нужен путь на консоли */
+        int b = bgft_install(local_path, cid, cat, size, progress, ud, done_path);
+        if (b != -1) return b;
+        log_printf("bgft не вышло — ставим через RPI");
+        s_err = 0;
+    }
     int e = rpi_ensure();
     if (e) return e == -2 ? -10 : -17;   /* -2 — BinLoader закрыт; иначе payload не поднялся */
 

@@ -32,7 +32,7 @@ long long fs_size(const char *path) {
     if (g_base_exists && path && strstr(path, "/app.pkg")) return 1024;
     return -1;
 }
-int rpi_install(const char *pkg, void (*cb)(void *, int), void *ud, const char *done, long long size) {
+int rpi_install(const char *pkg, void (*cb)(void *, int), void *ud, const char *done, long long size, const char *cid, const char *cat) { (void)cid; (void)cat;
     (void)pkg; (void)cb; (void)ud; (void)done; (void)size;
     return 0;
 }
