@@ -315,14 +315,19 @@ static bool better_base(const PlanFile *a, const PlanFile *b)
     if (a->v != b->v) return a->v < b->v;
     return a->sz > b->sz;
 }
-/* a лучше b как патч: новее; выбранная озвучка; русский; не «Fix Game Info»; при равенстве бэкпорт надёжнее */
+/* a лучше b как патч: новее; выбранная озвучка; русский; не «Fix Game Info»;
+   если оригинал явно совместим по тегу прошивки — он предпочтительнее бэкпорта, иначе бэкпорт надёжнее */
 static bool better_patch(const PlanFile *a, const PlanFile *b)
 {
     if (a->v != b->v) return a->v > b->v;
     if (a->vo != b->vo) return a->vo;
     if (a->rus != b->rus) return a->rus;
     if (a->fix != b->fix) return !a->fix;
-    if (a->bp != b->bp) return a->bp;
+    if (a->bp != b->bp) {
+        const PlanFile *orig = a->bp ? b : a;
+        if (orig->tagged && orig->ok) return !a->bp;
+        return a->bp;
+    }
     return a->sz > b->sz;
 }
 

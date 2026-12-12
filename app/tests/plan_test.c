@@ -76,4 +76,22 @@ int main(void){
   const char *gk[] = {"G/G_CUSA10811_v1.05_BACKPORT_[5.05].pkg","G/G_CUSA10811_v1.00_[6.72].pkg","G/G_CUSA10811_Game.of.Crone.pkg"};
   uint64_t gks[] = {610000000ull, 280000000ull, 2000000ull};
   n = inst_plan(gk,gks,3,900,"",NULL,o,8,r,sizeof r); assert(n==3 && o[0]==1 && o[2]==2);
+  /* Тегированный совместимый оригинал [9.00] предпочтительнее бэкпорта [5.05-8.xx] той же версии (CUSA09216) */
+  const char *ts[] = {
+    "Sims4_CUSA09216_v1.00.pkg",
+    "Sims4_CUSA09216_v1.95_[9.00].pkg",
+    "Sims4_CUSA09216_v1.95_BACKPORT_[5.05-8.xx].pkg"
+  };
+  n = inst_plan(ts, NULL, 3, 900, "", NULL, o, 8, r, sizeof r);
+  assert(n == 2 && o[0] == 0 && o[1] == 1 && !strcmp(r, "Совместимо"));
+  n = inst_plan(ts, NULL, 3, 672, "", NULL, o, 8, r, sizeof r);
+  assert(n == 2 && o[0] == 0 && o[1] == 2 && !strcmp(r, "Будет установлен бэкпорт"));
+  /* Нетегированный оригинал без гарантии совместимости по-прежнему уступает бэкпорту */
+  const char *ut[] = {
+    "Game_CUSA99998_v1.00.pkg",
+    "Game_CUSA99998_v1.05.pkg",
+    "Game_CUSA99998_v1.05_BACKPORT_[5.05-7.xx].pkg"
+  };
+  n = inst_plan(ut, NULL, 3, 900, "", NULL, o, 8, r, sizeof r);
+  assert(n == 2 && o[0] == 0 && o[1] == 2 && !strcmp(r, "Будет установлен бэкпорт"));
   puts("plan ok"); return 0; }

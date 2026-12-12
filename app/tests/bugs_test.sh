@@ -13,7 +13,8 @@ static inline uint32_t sceKernelLoadStartModule(const char*a,size_t b,const void
 static inline int sceKernelDlsym(int h,const char*s,void**a){(void)h;(void)s;(void)a;return -1;}
 EOF
 echo '#pragma once' > "$T/net/rpi.h"
-echo 'int rpi_install(const char*,void(*)(void*,int),void*,const char*,long long);' >> "$T/net/rpi.h"
+echo 'int rpi_install(const char*,void(*)(void*,int),void*,const char*,long long,const char*,const char*);' >> "$T/net/rpi.h"
+echo 'unsigned rpi_last_error(void);' >> "$T/net/rpi.h"
 cat > "$T/sys/fw.h" <<'EOF'
 #pragma once
 #include <stdbool.h>

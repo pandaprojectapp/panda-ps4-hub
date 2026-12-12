@@ -36,6 +36,7 @@ int rpi_install(const char *pkg, void (*cb)(void *, int), void *ud, const char *
     (void)pkg; (void)cb; (void)ud; (void)done; (void)size;
     return 0;
 }
+unsigned rpi_last_error(void) { return 0; }
 
 typedef struct VfsFile { int dummy; } VfsFile;
 static VfsFile g_vfile;
