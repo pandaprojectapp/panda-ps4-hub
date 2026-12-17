@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define APP_VERSION   "3.0.6"
+#define APP_VERSION   "3.0.7"
 #define APP_TITLE     "Panda PS4 Hub"
 
 /* Куда пишем данные. /data доступен на запись всегда. */

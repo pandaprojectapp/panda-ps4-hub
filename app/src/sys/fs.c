@@ -142,6 +142,12 @@ static long long free_at(const char *p, char *fstype, char *mnton, char *from)
     if (mnton) snprintf(mnton, 88, "%s", (const char *)buf + 384);     /* f_mntonname  */
     if (from) snprintf(from, 88, "%s", (const char *)buf + 296);       /* f_mntfromname */
     if (!bsize || bsize > (1u << 20) || bavail < 0) return -1;
+    static bool logged;   /* сырые поля — чтобы сверять с «Настройки → Память» по логам */
+    if (!logged && !fstype) {
+        logged = true;
+        log_printf("statfs %s: bsize %llu blocks %llu bfree %llu bavail %lld", p,
+                   (unsigned long long)bsize, (unsigned long long)buf[4], (unsigned long long)buf[5], (long long)bavail);
+    }
     return (long long)((uint64_t)bavail * bsize);
 }
 

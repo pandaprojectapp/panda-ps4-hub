@@ -188,7 +188,7 @@ void upd_text(char *out, int n)
     case UPD_IDLE:        snprintf(out, (size_t)n, "Версия %s · ✕ проверить", APP_VERSION); break;
     case UPD_CHECKING:    snprintf(out, (size_t)n, "Проверяю…"); break;
     case UPD_LATEST:      snprintf(out, (size_t)n, "У вас последняя версия %s", APP_VERSION); break;
-    case UPD_AVAILABLE:   snprintf(out, (size_t)n, "Есть %s · ✕ скачать (%.1f МБ)", s_ver, (double)s_size / 1048576.0); break;
+    case UPD_AVAILABLE:   snprintf(out, (size_t)n, "Есть %s · ✕ скачать (%.1f МБ)", s_ver, (double)s_size / 1e6); break;
     case UPD_DONE:        snprintf(out, (size_t)n, "Скачано в " UPD_DIR " ✓"); break;
     case UPD_DOWNLOADING: snprintf(out, (size_t)n, "Скачиваю %s… %d%%", s_ver, s_size > 0 ? (int)(s_got * 100 / s_size) : 0); break;
     default:              snprintf(out, (size_t)n, "%s", s_msg); break;

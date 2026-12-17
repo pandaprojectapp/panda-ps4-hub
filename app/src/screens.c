@@ -47,7 +47,7 @@ static double size_gb(const char *t)
     double num = 0;
     char unit[8] = "";
     if (!t || sscanf(t, "%lf %7s", &num, unit) != 2) return 0;
-    return (unit[0] == 'G' || unit[0] == 'g') ? num : (unit[0] == 'M' || unit[0] == 'm') ? num / 1024.0 : 0;
+    return (unit[0] == 'G' || unit[0] == 'g') ? num : (unit[0] == 'M' || unit[0] == 'm') ? num / 1000.0 : 0;
 }
 
 /* ---- фоновые задачи каталога и поиска ---- */
@@ -948,7 +948,7 @@ void screens_draw_item(void)
     cfg_dl_dir(dir, sizeof dir);
     bool ext = vfs_is_net(dir) || !strncmp(dir, "/mnt/usb", 8);
     double gb = size_gb(it->size_text), need = gb * ((ext ? 0 : 1) + (g_cfg.manual_inst ? 0 : 1)),
-           have = g_app.free_bytes / 1073741824.0;
+           have = g_app.free_bytes / 1e9;
     if (s_detail && s_detail->fw_min[0])
         ui_textf(tx, y, ok ? COLOR_DIM : COLOR_WARN, "Прошивка %s+ · у вас %s%s", s_detail->fw_min, fw_str(), ok ? "" : " — нужен бэкпорт, поищем в раздаче");   /* сайт пишет прошивку оригинала, бэкпорты в раздаче он не учитывает */
     else ui_text(tx, y, COLOR_DIM, "Прошивка не указана — файлы подберутся под вашу");
@@ -1043,7 +1043,7 @@ static void draw_files_pick(void)
     double tot = 0;
     int cnt = 0;
     for (int i = 0; i < n; i++) if (s_fl_on[i]) { tot += dl_file_size(s_fl, i); cnt++; }
-    ui_textf(r.x + 40, r.y + 30, COLOR_TEXT, "Какие файлы качать · выбрано %d из %d, %.2f ГБ", cnt, n, tot / 1073741824.0);
+    ui_textf(r.x + 40, r.y + 30, COLOR_TEXT, "Какие файлы качать · выбрано %d из %d, %.2f ГБ", cnt, n, tot / 1e9);
     if (s_fl_sel < s_fl_top) s_fl_top = s_fl_sel;
     if (s_fl_sel >= s_fl_top + rows) s_fl_top = s_fl_sel - rows + 1;
     for (int i = s_fl_top; i < n && i < s_fl_top + rows; i++) {
@@ -1051,7 +1051,7 @@ static void draw_files_pick(void)
         if (i == s_fl_sel) ui_round(row, 14, COLOR_PANEL2);
         ui_round((SDL_Rect){ row.x + 18, row.y + 14, 28, 28 }, 8, s_fl_on[i] ? COLOR_ACCENT : COLOR_LINE);
         char sz[32];
-        snprintf(sz, sizeof sz, "%.2f ГБ", dl_file_size(s_fl, i) / 1073741824.0);
+        snprintf(sz, sizeof sz, "%.2f ГБ", dl_file_size(s_fl, i) / 1e9);
         ui_clip_text(row.x + 64, row.y + 10, row.w - 260, i == s_fl_sel ? COLOR_TEXT : COLOR_DIM, dl_file_path(s_fl, i));
         ui_text_right(row.x + row.w - 20, row.y + 10, COLOR_DIM, sz);
     }
@@ -1111,7 +1111,7 @@ void screens_draw_downloads(void)
         double sp = dl_speed(d);
         if (sp > 0) {
             double left = (1.0 - dl_progress(d)) * dl_total(d) / sp;
-            snprintf(right, sizeof right, "%.1f МБ/с · %d:%02d", sp / 1048576.0, (int)(left / 60), (int)left % 60);
+            snprintf(right, sizeof right, "%.1f МБ/с · %d:%02d", sp / 1e6, (int)(left / 60), (int)left % 60);
         }
         char pct[16];
         snprintf(pct, sizeof pct, "%d%%", (int)(frac * 100));
@@ -1135,7 +1135,7 @@ void screens_draw_library(void)
         LibItem *it = &s_lib->items[i];
         char url[32], meta[48];
         snprintf(url, sizeof url, "app:%s", it->tid);
-        snprintf(meta, sizeof meta, "%.1f ГБ  ·  %s", it->size / 1073741824.0, it->tid);
+        snprintf(meta, sizeof meta, "%.1f ГБ  ·  %s", it->size / 1e9, it->tid);
         bool del = !strcmp(it->tid, s_del_tid);
         const char *badge = !del ? NULL : s_del_job ? "Удаление…" : SDL_GetTicks() < s_del_until ? "Удалить?" : NULL;
         tile(&g, i, url, it->title, meta, badge, COLOR_ERR);
@@ -1344,7 +1344,7 @@ void screens_settings_toggle(int row, int dir)
 static void gb_str(long long b, char *out, size_t n)
 {
     if (b < 0) snprintf(out, n, "—");
-    else snprintf(out, n, "%.1f ГБ", (double)b / 1073741824.0);
+    else snprintf(out, n, "%.1f ГБ", (double)b / 1e9);
 }
 
 typedef struct { const char *label, *hint; char value[160]; uint32_t color; } SetRow;
@@ -1481,8 +1481,8 @@ void screens_draw_settings(void)
     else if (s_fmt_state == 3) { snprintf(fm->value, sizeof fm->value, "Готово — выньте и вставьте диск"); fm->color = COLOR_OK; }
     else if (s_fmt_state == 4) { snprintf(fm->value, sizeof fm->value, "Не получилось (код %d)", s_fmt_rc); fm->color = COLOR_ERR; }
     else if (!t) snprintf(fm->value, sizeof fm->value, s_usb_n ? "Диск готов к работе" : "Диск не подключён");
-    else if (s_fmt_state == 1) { snprintf(fm->value, sizeof fm->value, "Все данные на %.1f ГБ сотрутся — ✕ ещё раз", (double)t->bytes / 1073741824.0); fm->color = COLOR_ERR; }
-    else { snprintf(fm->value, sizeof fm->value, "Диск %.1f ГБ — стереть и сделать exFAT", (double)t->bytes / 1073741824.0); fm->color = COLOR_TEXT; }
+    else if (s_fmt_state == 1) { snprintf(fm->value, sizeof fm->value, "Все данные на %.1f ГБ сотрутся — ✕ ещё раз", (double)t->bytes / 1e9); fm->color = COLOR_ERR; }
+    else { snprintf(fm->value, sizeof fm->value, "Диск %.1f ГБ — стереть и сделать exFAT", (double)t->bytes / 1e9); fm->color = COLOR_TEXT; }
     if (!fm->color) fm->color = COLOR_TEXT;
 
     rows[0].label = "Куда качать"; rows[0].hint = "Память консоли, USB или любая папка — □ в «Файлах»";

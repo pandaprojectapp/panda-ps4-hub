@@ -205,7 +205,7 @@ void ui_sidebar(void)
     SDL_Rect card = { 20, g_app.H - 236, SIDEBAR_W - 40, 206 };
     ui_round(card, 18, COLOR_PANEL2);
     ui_text_f(g_font_small, card.x + 22, card.y + 18, COLOR_DIM, "Свободно");
-    if (g_app.free_bytes >= 0) ui_textf(card.x + 22, card.y + 50, COLOR_TEXT, "%.0f ГБ", (double)g_app.free_bytes / 1073741824.0);
+    if (g_app.free_bytes >= 0) ui_textf(card.x + 22, card.y + 50, COLOR_TEXT, "%.0f ГБ", (double)g_app.free_bytes / 1e9);
     else ui_text(card.x + 22, card.y + 50, COLOR_TEXT, "—");
     char fw[64];
     snprintf(fw, sizeof fw, "Прошивка %s", fw_str());

@@ -304,9 +304,9 @@ bool files_key(int key)
 static void size_str(long long b, char *out, size_t n)
 {
     if (b < 0) snprintf(out, n, "—");
-    else if (b >= 1073741824LL) snprintf(out, n, "%.2f ГБ", (double)b / 1073741824.0);
-    else if (b >= 1048576) snprintf(out, n, "%.1f МБ", (double)b / 1048576.0);
-    else if (b >= 1024) snprintf(out, n, "%lld КБ", b >> 10);
+    else if (b >= 1000000000LL) snprintf(out, n, "%.2f ГБ", (double)b / 1e9);
+    else if (b >= 1000000) snprintf(out, n, "%.1f МБ", (double)b / 1e6);
+    else if (b >= 1000) snprintf(out, n, "%lld КБ", b / 1000);
     else snprintf(out, n, "%lld Б", b);
 }
 

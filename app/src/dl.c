@@ -179,7 +179,7 @@ static long long reserved(bool ext, const Download *except)
     return r;
 }
 
-static void fmt_gb(long long b, char *out, size_t n) { snprintf(out, n, "%.1f ГБ", (double)b / 1073741824.0); }
+static void fmt_gb(long long b, char *out, size_t n) { snprintf(out, n, "%.1f ГБ", (double)b / 1e9); }
 
 /* USB: подключён ли диск и влезут ли PKG больше 4 ГБ (FAT32 их не держит). false — статус выставлен. */
 static bool check_usb(Download *d)
@@ -692,6 +692,13 @@ static int remove_worker(void *ud)
     if (d->thread) SDL_WaitThread(d->thread, NULL);   /* поток сам гасит торрент */
     drop_slot(d);
     if (d->bt) { bt_stop(d->bt); delete_files(d); bt_free(d->bt); }   /* удалить загрузку = удалить её файлы */
+    /* торрент не скачался или план сменился — файлы остались бы невидимыми; у новых загрузок папка своя */
+    bool shared = false;
+    list_lock();
+    for (int i = 0; i < s_count; i++) shared |= !strcmp(s_items[i]->dir, d->dir);
+    list_unlock();
+    char err[128];
+    if (d->flat && !shared && vfs_is_dir(d->dir) && vfs_remove(d->dir, err, sizeof err)) log_printf("deleted %s", d->dir);
     SDL_DestroyMutex(d->lock);
     free(d);
     return 0;
